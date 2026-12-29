@@ -1,13 +1,14 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/cat_controller.gd" id="1_ctrl"]
 [ext_resource type="Resource" path="res://resources/player/default_cat_movement.tres" id="2_cfg"]
-[ext_resource type="Script" path="res://scripts/player/cat_placeholder_visual.gd" id="3_vis"]
+[ext_resource type="Script" path="res://scripts/player/cat_animation_controller.gd" id="3_anim"]
 [ext_resource type="Script" path="res://scripts/player/third_person_camera.gd" id="4_cam"]
+[ext_resource type="PackedScene" path="res://assets/models/kucing_kampung.glb" id="5_glb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_cat"]
-radius = 0.26
-height = 0.62
+radius = 0.25
+height = 0.56
 
 [node name="PlayerCat" type="CharacterBody3D"]
 collision_layer = 2
@@ -19,12 +20,16 @@ camera_rig_path = NodePath("CameraRig")
 visual_root_path = NodePath("VisualRoot")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.31, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28, 0)
 shape = SubResource("CapsuleShape3D_cat")
 
 [node name="VisualRoot" type="Node3D" parent="."]
-script = ExtResource("3_vis")
+script = ExtResource("3_anim")
 controller_path = NodePath("..")
+model_path = NodePath("CatModel")
+
+[node name="CatModel" parent="VisualRoot" instance=ExtResource("5_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("4_cam")
@@ -33,13 +38,13 @@ script = ExtResource("4_cam")
 
 [node name="SpringArm3D" type="SpringArm3D" parent="CameraRig/PitchPivot"]
 collision_mask = 1
-spring_length = 3.5
+spring_length = 3.4
 margin = 0.14
 
 [node name="ProbeTip" type="Node3D" parent="CameraRig/PitchPivot/SpringArm3D"]
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/PitchPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3.4)
 current = true
 fov = 66.0
 near = 0.08

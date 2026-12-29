@@ -64,6 +64,11 @@ Setelah potongan gang M1.5 disetujui:
 - **Perluasan area kampung di sekitar Pasar:** Gang bercabang (Gang Utama, Gang Musala, Gang Belakang Pasar Utara, Gang Warung, Gang Selatan berkelok), warung kelontong, pos ronda, musala kecil, lapangan sempit, jalur parkour atap terhubung, dan perimeter tertutup rapat (tanpa celah jatuh; tetap 1 jalan tembus ke Pasar).
 - **Kehidupan latar (belum ada NPC manusia / sistem gameplay baru):** Motor parkir, gerobak bakso, galon air, sapu lidi, ayam kampung berkeliaran, dan jemuran bergoyang tertiup angin.
 
+### Tambahan M1.7: Model & Animasi Kucing Kampung (Blender -> GLB)
+- Mengganti visual placeholder kucing dengan model low-poly stylized belang tiga (`assets/source/kucing_kampung.blend` → `assets/models/kucing_kampung.glb`, `3.468 tris`, `8` material warna per-face bertepi organik tegas, tanpa bulu/tekstur eksternal).
+- Rig quadruped 29 tulang dengan 5 animasi (`idle`, `walk`, `run`, `jump`, `land`), kaki selaras kecepatan gerak (anti meluncur), ekor ikut bergerak dinamis, dikendalikan lewat `CatAnimationController` berbasis signal.
+- Kamera gang sempit diperbarui (`dynamic FOV` + `vertical lift` + `look_at` pusat kucing + transparansi penghalang) agar tubuh kucing selalu utuh di layar.
+
 Map lain (Desa, Pesisir, Kota) dikerjakan setelah v1 lolos playtest.
 
 ## 7. Kontrol

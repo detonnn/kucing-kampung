@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 signal movement_state_changed(state_name: StringName)
 signal speed_ratio_changed(speed_ratio: float)
+signal speed_mps_changed(speed_mps: float)
 signal jumped()
 signal landed(impact_speed: float)
 
@@ -124,6 +125,7 @@ func _update_state_signals(is_sprinting: bool) -> void:
 	var horizontal_speed: float = Vector2(velocity.x, velocity.z).length()
 	var max_speed: float = maxf(movement_config.sprint_speed, 0.01)
 	speed_ratio_changed.emit(clampf(horizontal_speed / max_speed, 0.0, 1.0))
+	speed_mps_changed.emit(horizontal_speed)
 
 	var next_state: StringName = &"idle"
 	if not is_on_floor():

@@ -1,33 +1,38 @@
 class_name ThirdPersonCamera
 extends Node3D
 
-## Kamera orang ketiga adaptif untuk gang sempit: dorong halus dengan jarak minimum + transparan otomatis untuk penghalang (tiang/pagar/tembok).
+## Kamera orang ketiga adaptif untuk ruang terbuka & gang sempit:
+## Menjamin seluruh tubuh kucing selalu utuh di layar (dynamic FOV + vertical lift + aim langsung ke pusat kucing)
+## serta men-transparankan tiang/pagar/tembok penghalang secara halus.
 
 signal mouse_capture_changed(is_captured: bool)
 
 @export_group("Kontrol Mouse")
 @export var mouse_sensitivity: float = 0.003
-@export var min_pitch_deg: float = -46.0
-@export var max_pitch_deg: float = 26.0
+@export var min_pitch_deg: float = -44.0
+@export var max_pitch_deg: float = 22.0
 @export var initial_pitch_deg: float = -16.0
 
-@export_group("Jarak & Adaptasi Gang Sempit")
+@export_group("Framing Utuh & Adaptasi Gang Sempit")
 @export var follow_smoothness: float = 16.0
 @export var spring_length: float = 3.4
-@export var min_camera_distance: float = 0.95
-@export var collision_sphere_radius: float = 0.24
-@export var cat_focus_height: float = 0.40
-@export var target_offset: Vector3 = Vector3(0.0, 0.72, 0.0)
-@export var narrow_lift_height: float = 0.55
-@export var wall_probe_distance: float = 1.15
-@export var max_lateral_shift: float = 0.32
+@export var min_camera_distance: float = 1.32
+@export var base_fov: float = 66.0
+@export var narrow_fov: float = 80.0
+@export var collision_sphere_radius: float = 0.22
+@export var cat_focus_height: float = 0.30
+@export var target_offset: Vector3 = Vector3(0.0, 0.56, 0.0)
+@export var narrow_lift_height: float = 0.72
+@export var ceiling_probe_height: float = 1.65
+@export var wall_probe_distance: float = 1.20
+@export var max_lateral_shift: float = 0.30
 @export var pull_in_speed: float = 24.0
 @export var pull_out_speed: float = 6.5
 
 @export_group("Transparansi Penghalang")
-@export_range(0.0, 0.95, 0.05) var occluder_transparency: float = 0.78
+@export_range(0.0, 0.95, 0.05) var occluder_transparency: float = 0.80
 @export var occluder_fade_speed: float = 12.0
-@export var occluder_check_radius: float = 0.22
+@export var occluder_check_radius: float = 0.24
 
 @onready var _pitch_pivot: Node3D = $PitchPivot
 @onready var _spring_arm: SpringArm3D = $PitchPivot/SpringArm3D
@@ -63,6 +68,9 @@ func _ready() -> void:
 		if _follow_target is CollisionObject3D:
 			_spring_arm.add_excluded_object((_follow_target as CollisionObject3D).get_rid())
 
+	if _camera != null:
+		_camera.fov = base_fov
+
 	if _follow_target != null:
 		global_position = _follow_target.global_position + target_offset
 		_yaw = _follow_target.global_rotation.y
@@ -72,9 +80,12 @@ func _ready() -> void:
 
 
 func set_yaw_degrees(yaw_deg: float) -> void:
-	## Mengatur sudut yaw kamera (juga dipakai tes headless berbagai sudut kamera).
 	_yaw = deg_to_rad(yaw_deg)
 	_apply_rotation()
+
+
+func get_camera_node() -> Camera3D:
+	return _camera
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -103,7 +114,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if _follow_target != null:
-		_update_narrow_alley_adaptation(delta)
+		_update_narrow_alley_framing(delta)
 		_update_occluder_fade(delta)
 
 	if not _is_headless:
@@ -138,13 +149,14 @@ func get_flat_right() -> Vector3:
 	return Vector3.RIGHT
 
 
-func _update_narrow_alley_adaptation(delta: float) -> void:
+func _update_narrow_alley_framing(delta: float) -> void:
 	var cat_focus: Vector3 = _follow_target.global_position + Vector3(0.0, cat_focus_height, 0.0)
 	var base_target: Vector3 = _follow_target.global_position + target_offset
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 
-	# 1. Probe dinding kiri & kanan agar pivot bergeser halus menjauhi tembok sempit
+	# 1. Probe dinding kiri & kanan agar pivot bergeser ke ruang lebih lega di tengah gang
 	var desired_lateral: float = 0.0
+	var max_allowed_lift: float = narrow_lift_height
 	if space_state != null:
 		var right_dir: Vector3 = get_flat_right()
 		var left_dist: float = _probe_wall_distance(space_state, base_target, -right_dir, wall_probe_distance)
@@ -152,9 +164,13 @@ func _update_narrow_alley_adaptation(delta: float) -> void:
 		var clearance_diff: float = (right_dist - left_dist) / maxf(wall_probe_distance, 0.01)
 		desired_lateral = clampf(clearance_diff * max_lateral_shift, -max_lateral_shift, max_lateral_shift)
 
+		# Cek ketinggian langit-langit / kanopi di atas kucing agar lift tidak menembus terpal/atap
+		var ceil_dist: float = _probe_wall_distance(space_state, cat_focus, Vector3.UP, ceiling_probe_height)
+		max_allowed_lift = clampf(ceil_dist - (target_offset.y - cat_focus_height) - 0.25, 0.0, narrow_lift_height)
+
 	_current_lateral = lerpf(_current_lateral, desired_lateral, 1.0 - exp(-8.0 * delta))
 
-	# 2. Baca jarak tabrakan SpringArm3D dengan batas jarak minimum yang tetap nyaman
+	# 2. Baca jarak tabrakan SpringArm3D
 	var hit_dist: float = spring_length
 	if _spring_arm != null:
 		hit_dist = _spring_arm.get_hit_length()
@@ -163,14 +179,14 @@ func _update_narrow_alley_adaptation(delta: float) -> void:
 	var dist_rate: float = pull_in_speed if target_dist < _current_distance else pull_out_speed
 	_current_distance = lerpf(_current_distance, target_dist, 1.0 - exp(-dist_rate * delta))
 
-	# 3. Saat menyempit di gang, angkat pivot di atas kucing supaya kucing tidak tertutup atau kamera menempel
-	var squeeze_ratio: float = 1.0 - clampf((_current_distance - min_camera_distance) / maxf(spring_length - min_camera_distance, 0.01), 0.0, 1.0)
-	var desired_lift: float = squeeze_ratio * narrow_lift_height
+	# 3. Saat jarak menyempit di gang, angkat pivot di atas kucing & perlebar FOV supaya kucing SELALU UTUH di layar!
+	var squeeze_ratio: float = 1.0 - clampf((hit_dist - min_camera_distance) / maxf(spring_length - min_camera_distance, 0.01), 0.0, 1.0)
+	var desired_lift: float = squeeze_ratio * max_allowed_lift
 	_current_lift = lerpf(_current_lift, desired_lift, 1.0 - exp(-10.0 * delta))
 
 	var desired_pos: Vector3 = base_target + (get_flat_right() * _current_lateral) + Vector3(0.0, _current_lift, 0.0)
 
-	# 4. Pastikan pivot itu sendiri tidak pernah terhalang tiang/tembok dari posisi kucing
+	# 4. Pastikan pivot sendiri tidak pernah terhalang tiang/dinding dari pusat kucing
 	if space_state != null:
 		var pivot_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(cat_focus, desired_pos, 1)
 		if _follow_target is CollisionObject3D:
@@ -185,12 +201,23 @@ func _update_narrow_alley_adaptation(delta: float) -> void:
 	global_position = global_position.lerp(desired_pos, follow_weight)
 
 	if _camera != null:
-		_camera.position = Vector3(0.0, squeeze_ratio * 0.16, _current_distance)
-		_camera.rotation.x = deg_to_rad(-squeeze_ratio * 10.0)
+		# Perlebar FOV halus di ruang sempit agar seluruh badan + ekor + telinga selalu muat di layar
+		var target_fov: float = lerpf(base_fov, narrow_fov, squeeze_ratio)
+		_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-10.0 * delta))
+
+		# Jarak kamera aman (tidak menembus tembok & tidak menempel terlalu dekat ke kucing)
+		var safe_z: float = minf(_current_distance, maxf(hit_dist, 0.95))
+		_camera.position = Vector3(0.0, squeeze_ratio * 0.12, safe_z)
+
+		# Arahkan kamera tepat ke pusat kucing (cat_focus) saat sempit agar kaki/kepala tidak terpotong tepi layar!
+		var cam_world: Vector3 = _camera.global_position
+		var to_cat: Vector3 = cat_focus - cam_world
+		if to_cat.length_squared() > 0.04:
+			var aim_target: Vector3 = cat_focus + Vector3(0.0, (1.0 - squeeze_ratio) * 0.16, 0.0)
+			_camera.look_at(aim_target, Vector3.UP)
 
 
 func _update_occluder_fade(delta: float) -> void:
-	## Mendeteksi tiang, pagar, atau tembok yang berada di antara kamera dan kucing lalu membuatnya transparan sementara.
 	if _camera == null or _follow_target == null:
 		return
 	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -204,7 +231,7 @@ func _update_occluder_fade(delta: float) -> void:
 		cat_center,
 		cat_center + right_vec,
 		cat_center - right_vec,
-		cat_center + Vector3(0.0, 0.22, 0.0),
+		cat_center + Vector3(0.0, 0.24, 0.0),
 	]
 
 	var currently_blocking: Dictionary = {}
@@ -229,12 +256,10 @@ func _update_occluder_fade(delta: float) -> void:
 			else:
 				break
 
-	# Pastikan semua mesh yang sedang menghalangi masuk kamus fade
 	for mesh_key: Variant in currently_blocking.keys():
 		if not _faded_meshes.has(mesh_key):
 			_faded_meshes[mesh_key] = 0.0
 
-	# Interpolasi transparansi setiap mesh yang terpantau
 	var to_remove: Array[MeshInstance3D] = []
 	var fade_weight: float = 1.0 - exp(-occluder_fade_speed * delta)
 	for mesh_key: Variant in _faded_meshes.keys():
@@ -256,12 +281,10 @@ func _update_occluder_fade(delta: float) -> void:
 
 
 func _collect_occluder_meshes(col_node: CollisionObject3D, out_map: Dictionary) -> void:
-	# Jangan pernah bikin lantai jadi transparan
 	var lower_name: String = col_node.name.to_lower()
 	if lower_name.contains("lantai") or lower_name.contains("paving") or lower_name.contains("dasar"):
 		return
 	var search_root: Node = col_node
-	# Jika collider milik pagar/tiang/tembok modular, ikut transparan-kan visual satu modulnya
 	if col_node.name == "ColliderPagar" or col_node.name == "BatangTiang":
 		if col_node.get_parent() != null:
 			search_root = col_node.get_parent()

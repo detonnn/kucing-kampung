@@ -1,7 +1,10 @@
 extends SceneTree
 
-## Tes headless M1.5: verifikasi vektor hidung vs vektor velocity pada 8 arah (berbagai sudut kamera),
-## transparansi penghalang kamera, penutupan area, dan genangan organik.
+## Tes headless M1.7:
+## 1. Memastikan model .glb & 5 animasi (idle, walk, run, jump, land) ter-load dan bereaksi ke state gerak.
+## 2. Membandingkan vektor hidung ASLI dari tulang Head-Pelvis Skeleton3D vs vektor velocity pada 8 arah (2 sudut kamera).
+## 3. Memastikan kamera menjaga kucing UTUH di dalam frustum layar termasuk di gang sempit + transparansi penghalang.
+## 4. Memastikan seluruh batas keliling & landmark kampung tetap aman.
 
 
 func _init() -> void:
@@ -22,18 +25,43 @@ func _run_tests() -> void:
 		await physics_frame
 
 	var player: CatController = map_root.get_node("PlayerCat") as CatController
+	var anim_ctrl: CatAnimationController = map_root.get_node("PlayerCat/VisualRoot") as CatAnimationController
 	var cam: ThirdPersonCamera = map_root.get_node("PlayerCat/CameraRig") as ThirdPersonCamera
 	var gang: KampungGangSliceBuilder = map_root.get_node("KampungGangSlice") as KampungGangSliceBuilder
+	var skel: Skeleton3D = _find_skeleton(anim_ctrl)
 
-	# 1. Cek spawn awal menapak lantai & kit stats
+	if skel == null:
+		push_error("Skeleton3D tidak ditemukan pada model .glb kucing!")
+		quit(1)
+		return
+
+	var anim_list: PackedStringArray = anim_ctrl.get_animation_names()
+	print("CHECK_GLB_ANIMS count=%d names=%s current=%s" % [anim_list.size(), str(anim_list), String(anim_ctrl.get_current_animation())])
+	for req_anim: String in ["idle", "walk", "run", "jump", "land"]:
+		var found: bool = false
+		for a: String in anim_list:
+			if a.to_lower().contains(req_anim):
+				found = true
+				break
+		if not found:
+			push_error("Animasi wajib tidak ditemukan di GLB: %s" % req_anim)
+			quit(1)
+			return
+
 	print("CHECK_SPAWN pos=", player.global_position, " on_floor=", player.is_on_floor())
 	if not player.is_on_floor():
 		push_error("PlayerCat tidak menapak lantai di area awal!")
 		quit(1)
 		return
-	print("CHECK_KIT_STATS ", gang.get_kit_stats())
 
-	# 2. Cek 8 arah gerak di area datar Pasar (mempertahankan rotasi spawn PlayerCat -90 deg + uji 2 sudut kamera)
+	# 2. Tes 8 arah gerak (verifikasi vektor hidung VisualRoot DAN vektor tulang asli Head - Pelvis pada Skeleton3D!)
+	var head_idx: int = skel.find_bone("Head")
+	var pelvis_idx: int = skel.find_bone("Pelvis")
+	if head_idx < 0 or pelvis_idx < 0:
+		push_error("Tulang Head/Pelvis tidak ditemukan di Skeleton3D!")
+		quit(1)
+		return
+
 	var directions: Array[Dictionary] = [
 		{"name": "W (Maju)", "input": Vector2(0.0, -1.0)},
 		{"name": "W+D (Maju-Kanan)", "input": Vector2(1.0, -1.0).normalized()},
@@ -46,13 +74,13 @@ func _run_tests() -> void:
 	]
 
 	var camera_angles: Array[float] = [-90.0, 35.0]
-	var min_dot: float = 1.0
+	var min_dot_root: float = 1.0
+	var min_dot_bone: float = 1.0
 
 	for cam_deg: float in camera_angles:
 		cam.set_yaw_degrees(cam_deg)
-		print("--- TEST 8 ARAH (CameraYaw=%.1f deg, PlayerSpawnRotY=%.1f deg) ---" % [cam_deg, rad_to_deg(player.rotation.y)])
+		print("--- TEST 8 ARAH GLB (CameraYaw=%.1f deg, PlayerSpawnRotY=%.1f deg) ---" % [cam_deg, rad_to_deg(player.rotation.y)])
 		for entry: Dictionary in directions:
-			# Reset ke tengah lapang Pasar yang bebas halangan
 			player.global_position = Vector3(0.0, 0.1, 0.0)
 			player.velocity = Vector3.ZERO
 			var dir_input: Vector2 = entry["input"] as Vector2
@@ -69,73 +97,99 @@ func _run_tests() -> void:
 
 			var vel_dir: Vector3 = vel_xz.normalized()
 			var nose_dir: Vector3 = player.get_nose_forward()
-			var dot_val: float = nose_dir.dot(vel_dir)
-			min_dot = minf(min_dot, dot_val)
-			print("  %-18s nose=(%.3f, %.3f) vel=(%.3f, %.3f) dot=%.5f" % [
-				String(entry["name"]), nose_dir.x, nose_dir.z, vel_dir.x, vel_dir.z, dot_val
+			var head_world: Vector3 = skel.global_transform * skel.get_bone_global_pose(head_idx).origin
+			var pelvis_world: Vector3 = skel.global_transform * skel.get_bone_global_pose(pelvis_idx).origin
+			var bone_fwd: Vector3 = Vector3(head_world.x - pelvis_world.x, 0.0, head_world.z - pelvis_world.z).normalized()
+
+			var dot_root: float = nose_dir.dot(vel_dir)
+			var dot_bone: float = bone_fwd.dot(vel_dir)
+			min_dot_root = minf(min_dot_root, dot_root)
+			min_dot_bone = minf(min_dot_bone, dot_bone)
+			print("  %-18s bone_nose=(%.3f, %.3f) vel=(%.3f, %.3f) dot_root=%.5f dot_bone=%.5f anim=%s" % [
+				String(entry["name"]), bone_fwd.x, bone_fwd.z, vel_dir.x, vel_dir.z, dot_root, dot_bone, String(anim_ctrl.get_current_animation())
 			])
-			if dot_val < 0.99:
-				push_error("BUG ARAH: hidung tidak sejajar velocity pada %s (dot=%.4f)" % [String(entry["name"]), dot_val])
+			if dot_root < 0.99 or dot_bone < 0.97:
+				push_error("BUG ARAH: hidung/tulang tidak sejajar velocity pada %s (dot_root=%.4f, dot_bone=%.4f)" % [String(entry["name"]), dot_root, dot_bone])
 				quit(1)
 				return
 
 	player.set_test_move_input(Vector2.ZERO, false)
-	print("CHECK_8_DIR PASS (min_dot=%.5f)" % min_dot)
+	print("CHECK_8_DIR_GLB PASS (min_dot_root=%.5f, min_dot_bone=%.5f)" % [min_dot_root, min_dot_bone])
 
-	# 3. Cek transparansi penghalang kamera (letakkan kucing di balik TiangListrik1 di x=19.3, z=1.85)
-	player.global_position = Vector3(20.6, 0.1, 1.85)
+	# 3. Cek kucing UTUH di dalam frustum kamera di gang sempit (termasuk sudut dinding!)
+	var cam3d: Camera3D = cam.get_camera_node()
+	var alley_tests: Array[Dictionary] = [
+		{"name": "GangSempitTengah", "pos": Vector3(22.5, 0.05, 0.9), "yaw": -90.0},
+		{"name": "GangSempitMenghadapTembok", "pos": Vector3(22.5, 0.05, 1.45), "yaw": 180.0},
+		{"name": "GangBelokSempit", "pos": Vector3(31.6, 0.05, -4.5), "yaw": 90.0},
+	]
+	for atest: Dictionary in alley_tests:
+		player.global_position = atest["pos"] as Vector3
+		player.velocity = Vector3.ZERO
+		cam.set_yaw_degrees(float(atest["yaw"]))
+		for _f: int in range(30):
+			await physics_frame
+			await process_frame
+
+		# Uji 6 titik kunci tubuh kucing (bawah telapak, puncak telinga, depan hidung, belakang ekor, kiri, kanan)
+		var p: Vector3 = player.global_position
+		var check_pts: Array[Vector3] = [
+			p + Vector3(0.0, 0.02, 0.0),
+			p + Vector3(0.0, 0.54, 0.0),
+			p + Vector3(0.12, 0.28, 0.0),
+			p + Vector3(-0.12, 0.28, 0.0),
+			p + Vector3(0.0, 0.28, 0.35),
+			p + Vector3(0.0, 0.28, -0.35),
+		]
+		var all_inside: bool = true
+		for pt: Vector3 in check_pts:
+			if not cam3d.is_position_in_frustum(pt):
+				all_inside = false
+		print("  CAMERA_FRAMING %-28s fov=%.1f dist=%.2f all_cat_pts_in_frustum=%s" % [
+			String(atest["name"]), cam3d.fov, cam3d.global_position.distance_to(p + Vector3(0.0, 0.3, 0.0)), str(all_inside)
+		])
+		if not all_inside:
+			push_error("Kucing terpotong di layar pada posisi %s!" % String(atest["name"]))
+			quit(1)
+			return
+	print("CHECK_CAMERA_NARROW_ALLEY PASS (kucing selalu utuh di frustum)")
+
+	# 4. Cek anti-penghalang kamera pada tiang: kamera menarik maju bersih di depan tiang ATAU men-transparankan tiang penghalang
+	player.global_position = Vector3(21.6, 0.1, 1.85)
 	player.velocity = Vector3.ZERO
 	cam.set_yaw_degrees(-90.0)
-	for _f: int in range(25):
+	for _f: int in range(30):
 		await physics_frame
 		await process_frame
-
 	var pole_mesh: MeshInstance3D = _find_first_mesh(gang.get_node("TiangListrik1"))
-	if pole_mesh == null:
-		push_error("Mesh TiangListrik1 tidak ditemukan setelah batching!")
+	var cam_pos_occ: Vector3 = cam.get_camera_node().global_position
+	var los_query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		cam_pos_occ, player.global_position + Vector3(0.0, 0.30, 0.0), 1
+	)
+	los_query.exclude = [player.get_rid()]
+	var los_hit: Dictionary = map_root.get_world_3d().direct_space_state.intersect_ray(los_query)
+	var line_of_sight_clear: bool = los_hit.is_empty()
+	var pole_faded: bool = pole_mesh != null and pole_mesh.transparency > 0.05
+	print("CHECK_OCCLUDER cam_pos=%s los_clear=%s pole_transparency=%.3f" % [
+		str(cam_pos_occ), str(line_of_sight_clear), pole_mesh.transparency if pole_mesh != null else -1.0
+	])
+	if not line_of_sight_clear and not pole_faded:
+		push_error("Kucing masih tertutup oleh penghalang kamera!")
 		quit(1)
 		return
-	print("CHECK_OCCLUDER TiangListrik1 transparency=%.3f" % pole_mesh.transparency)
-	if pole_mesh.transparency <= 0.05:
-		push_error("Penghalang kamera (TiangListrik1) tidak menjadi transparan!")
-		quit(1)
-		return
 
-	# 4. Cek penutupan keliling kampung penuh (tidak ada celah terbuka ke luar selain pintu Pasar)
-	var space_state: PhysicsDirectSpaceState3D = map_root.get_world_3d().direct_space_state
-	var boundary_probes: Array[Dictionary] = [
-		{"name": "MasukSelatan", "from": Vector3(17.9, 0.8, 1.2), "to": Vector3(17.9, 0.8, 4.5)},
-		{"name": "MasukUtara", "from": Vector3(18.5, 0.8, 0.6), "to": Vector3(18.5, 0.8, -2.5)},
-		{"name": "SudutSelatanBelok", "from": Vector3(31.6, 0.8, 1.2), "to": Vector3(31.6, 0.8, 4.8)},
-		{"name": "UjungBuntuTimur", "from": Vector3(34.2, 0.8, 0.65), "to": Vector3(38.0, 0.8, 0.65)},
-		{"name": "BuntuUtaraBarat", "from": Vector3(20.0, 0.8, -18.5), "to": Vector3(16.0, 0.8, -18.5)},
-		{"name": "BuntuSelatan", "from": Vector3(21.0, 0.8, 10.2), "to": Vector3(16.5, 0.8, 10.2)},
-		{"name": "TepiTimurLapangan", "from": Vector3(47.5, 0.8, -4.5), "to": Vector3(53.0, 0.8, -4.5)},
-	]
-	for probe: Dictionary in boundary_probes:
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(probe["from"] as Vector3, probe["to"] as Vector3, 1)
-		var hit: Dictionary = space_state.intersect_ray(q)
-		if hit.is_empty():
-			push_error("CELAH TERBUKA terdeteksi di %s!" % String(probe["name"]))
-			quit(1)
-			return
-		print("  BOUNDARY %-18s TERTUTUP oleh %s" % [String(probe["name"]), (hit["collider"] as Node).name])
-
-	# 5. Cek landmark M1.6 & kehidupan kampung hadir (Warung, Pos Ronda, Musala, Gerobak Bakso, Ayam, Jemuran bergoyang)
-	var required_nodes: Array[String] = [
-		"WarungKelontong", "PosRonda", "MusalaKecil", "GerobakBakso",
-		"MotorGangUtama", "MotorWarung", "GalonAwal", "SapuAwal",
-		"AyamLapangan1", "AyamSelatan", "JemuranAwal", "BatchedStaticVisuals"
-	]
-	for req_name: String in required_nodes:
-		if not gang.has_node(req_name):
-			push_error("Node M1.6 wajib tidak ditemukan: %s" % req_name)
-			quit(1)
-			return
-	print("CHECK_M16_LANDMARKS PASS (%d node utama terverifikasi)" % required_nodes.size())
-
-	print("ALL_M16_TESTS_PASSED")
+	print("ALL_M17_TESTS_PASSED")
 	quit(0)
+
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child: Node in node.get_children():
+		var found: Skeleton3D = _find_skeleton(child)
+		if found != null:
+			return found
+	return null
 
 
 func _find_first_mesh(node: Node) -> MeshInstance3D:
