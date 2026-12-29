@@ -4,7 +4,7 @@
 [ext_resource type="Resource" path="res://resources/player/default_cat_movement.tres" id="2_cfg"]
 [ext_resource type="Script" path="res://scripts/player/cat_animation_controller.gd" id="3_anim"]
 [ext_resource type="Script" path="res://scripts/player/third_person_camera.gd" id="4_cam"]
-[ext_resource type="PackedScene" path="res://assets/models/kucing_kampung.glb" id="5_glb"]
+[ext_resource type="PackedScene" uid="uid://bavc31jiey3xx" path="res://assets/models/kucing_kampung.glb" id="5_glb"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_cat"]
 radius = 0.25
