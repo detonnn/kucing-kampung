@@ -1,0 +1,5 @@
+# Godot 4 generated cache & generated web export binaries
+.godot/
+*.tmp
+*.log
+build/web/

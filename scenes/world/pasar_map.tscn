@@ -1,0 +1,112 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/pasar_greybox_builder.gd" id="1_builder"]
+[ext_resource type="PackedScene" path="res://scenes/player/player_cat.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/world/camera_hint_overlay.gd" id="3_hint"]
+[ext_resource type="Script" path="res://scripts/world/kampung_gang_slice_builder.gd" id="4_gang"]
+[ext_resource type="Resource" path="res://resources/world/kampung_palette.tres" id="5_palette"]
+[ext_resource type="Script" path="res://scripts/world/fps_counter_overlay.gd" id="6_fps"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_tropical"]
+sky_top_color = Color(0.32, 0.50, 0.70, 1)
+sky_horizon_color = Color(0.64, 0.70, 0.75, 1)
+ground_bottom_color = Color(0.22, 0.23, 0.22, 1)
+ground_horizon_color = Color(0.50, 0.53, 0.52, 1)
+
+[sub_resource type="Sky" id="Sky_pasar"]
+sky_material = SubResource("ProceduralSkyMaterial_tropical")
+
+[sub_resource type="Environment" id="Environment_pasar"]
+background_mode = 2
+sky = SubResource("Sky_pasar")
+ambient_light_source = 2
+ambient_light_color = Color(0.68, 0.75, 0.82, 1)
+ambient_light_energy = 0.52
+tonemap_mode = 2
+tonemap_exposure = 0.84
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hint"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.09, 0.1, 0.12, 0.76)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="PasarMap" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_pasar")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0.642788, -0.541675, 0.541675, 0, 16, 0)
+light_color = Color(0.95, 0.93, 0.89, 1)
+light_energy = 0.88
+shadow_enabled = true
+shadow_bias = 0.04
+directional_shadow_mode = 1
+directional_shadow_max_distance = 65.0
+
+[node name="PasarGreybox" type="Node3D" parent="."]
+script = ExtResource("1_builder")
+palette = ExtResource("5_palette")
+
+[node name="KampungGangSlice" type="Node3D" parent="."]
+script = ExtResource("4_gang")
+palette = ExtResource("5_palette")
+
+[node name="Landmarks" type="Node3D" parent="."]
+
+[node name="PlayerSpawn" type="Marker3D" parent="Landmarks"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 19.6, 0.1, 0.9)
+
+[node name="PasarGateMarker" type="Marker3D" parent="Landmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 0, 0.9)
+
+[node name="IbuFishStallMarker" type="Marker3D" parent="Landmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -7.8)
+
+[node name="TrashFoodMarker" type="Marker3D" parent="Landmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.2, 0, -1.3)
+
+[node name="AlleySleepMarker" type="Marker3D" parent="Landmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.5, 0.15, 11.4)
+
+[node name="OrenSpawnMarker" type="Marker3D" parent="Landmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0.1, -3.5)
+
+[node name="PlayerCat" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 19.6, 0.1, 0.9)
+
+[node name="CameraHintOverlay" type="CanvasLayer" parent="."]
+script = ExtResource("3_hint")
+camera_path = NodePath("../PlayerCat/CameraRig")
+
+[node name="MarginContainer" type="MarginContainer" parent="CameraHintOverlay"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -360.0
+offset_top = -54.0
+offset_right = 360.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="PanelContainer" type="PanelContainer" parent="CameraHintOverlay/MarginContainer"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hint")
+
+[node name="HintLabel" type="Label" parent="CameraHintOverlay/MarginContainer/PanelContainer"]
+layout_mode = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "Klik layar untuk kunci kamera | WASD Gerak | Shift Lari | Space Lompat | F3 FPS"
+
+[node name="FpsCounterOverlay" type="CanvasLayer" parent="."]
+script = ExtResource("6_fps")

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CatMovementConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/cat_movement_config.gd" id="1_config"]
+
+[resource]
+script = ExtResource("1_config")
+walk_speed = 4.2
+sprint_speed = 7.4
+acceleration = 16.0
+deceleration = 14.0
+air_control = 0.45
+jump_velocity = 6.2
+gravity_multiplier = 1.6
+coyote_time = 0.12
+jump_buffer_time = 0.12
+turn_speed = 12.0
