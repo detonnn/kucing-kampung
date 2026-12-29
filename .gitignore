@@ -1,5 +1,6 @@
-# Godot 4 generated cache & generated web export binaries
+# Godot 4 generated cache & temp files (build/web/ sengaja di-track untuk deploy langsung ke Vercel)
 .godot/
 *.tmp
 *.log
-build/web/
+build/web/*.import
+assets/source/*.blend1
